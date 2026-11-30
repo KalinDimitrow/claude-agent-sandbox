@@ -1,11 +1,13 @@
+# Podman only (userns_mode: keep-id and group_add: keep-groups are podman options).
 # Setup (once):
-#   cp .env.example .env     # then edit PROJECT_DIR and HOST_UID in .env
-#   docker compose build
+#   edit PROJECT_DIR, WORKTREES and HOST_UID in .env
+#   bin/rebuild.sh           # build the module images and the agent image
 # Run:
-#   docker compose run --rm claude claude
+#   bin/claude-box.sh        # start the sandbox (firewall first), then Claude
+#   bin/stop.sh              # stop it; the claude-config volume is kept
 #
-# Keep this directory (compose file + firewall script) OUTSIDE PROJECT_DIR so
-# the agent can never edit the files that configure its own firewall.
+# Run these scripts from the host's copy of this folder, not from a copy
+# inside WORKTREES that the agent can edit.
 
 services:
   # Owns the shared network namespace. Needs no privileges at all.
@@ -40,8 +42,6 @@ services:
   # the rules. Runs as a non-root user with all capabilities dropped.
   claude:
     container_name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}_claude_container
-    # Distinct from the default "<project>_claude" tag, which
-    # docker-compose.old.yml still builds and uses.
     image: localhost/sandbox-agent
     build:
       context: modules/agents
@@ -51,11 +51,11 @@ services:
         CLAUDE_VERSION: ${CLAUDE_VERSION:-stable}
         ACP_VERSION: ${ACP_VERSION:-0.66.0}
     network_mode: "service:netns-holder"
-    working_dir: ${PROJECT_DIR}
+    working_dir: ${WORKTREES}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     # Rootless podman: map your host user to the same uid inside the container,
-    # so the agent can write your project. (Docker does not support this option.)
+    # so the agent can write your project.
     userns_mode: keep-id
     pids_limit: 512
     environment:
@@ -83,7 +83,7 @@ services:
     volumes:
       # Mounted at the SAME absolute path as on your host, because the IDE sends
       # host paths to the agent (ACP).
-      - ${PROJECT_DIR:?Set PROJECT_DIR in .env (see .env.example)}:${PROJECT_DIR}
+      - ${WORKTREES:?Set WORKTREES in .env}:${WORKTREES}
       # Separate login state; your real ~/.claude is NOT exposed to the agent.
       - claude-config:/home/agent/.claude
       # Desktop sockets. Run podman-compose from your desktop session, so that
@@ -104,8 +104,8 @@ services:
     stdin_open: true
     tty: true
 
-# Docker-managed storage (not a folder in your project). Holds Claude's login
+# Podman-managed storage (not a folder in your project). Holds Claude's login
 # and settings so they survive container restarts. Deleted only by
-# `docker compose down -v` or `docker volume rm`.
+# `podman-compose down -v` or `podman volume rm`.
 volumes:
   claude-config:

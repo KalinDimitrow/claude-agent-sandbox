@@ -143,17 +143,17 @@ iptables -A OUTPUT -j REJECT --reject-with icmp-admin-prohibited
 
 # --- IPv6: block everything except loopback
 if command -v ip6tables >/dev/null 2>&1; then
-  ip6tables -F || echo "WARNING: ip6tables flush failed"
-  ip6tables -A INPUT  -i lo -j ACCEPT || true
-  ip6tables -A OUTPUT -o lo -j ACCEPT || true
-  ip6tables -P INPUT   DROP || echo "WARNING: could not set IPv6 INPUT policy"
-  ip6tables -P OUTPUT  DROP || echo "WARNING: could not set IPv6 OUTPUT policy"
-  ip6tables -P FORWARD DROP || echo "WARNING: could not set IPv6 FORWARD policy"
+  ip6tables -F || { echo "ERROR: ip6tables flush failed"; exit 1; }
+  ip6tables -A INPUT  -i lo -j ACCEPT || { echo "ERROR: could not allow IPv6 loopback input"; exit 1; }
+  ip6tables -A OUTPUT -o lo -j ACCEPT || { echo "ERROR: could not allow IPv6 loopback output"; exit 1; }
+  ip6tables -P INPUT   DROP || { echo "ERROR: could not set IPv6 INPUT policy"; exit 1; }
+  ip6tables -P OUTPUT  DROP || { echo "ERROR: could not set IPv6 OUTPUT policy"; exit 1; }
+  ip6tables -P FORWARD DROP || { echo "ERROR: could not set IPv6 FORWARD policy"; exit 1; }
   # Reject (not silently drop) outbound IPv6 so clients fall back to IPv4 at once.
   ip6tables -A OUTPUT -j REJECT --reject-with icmp6-adm-prohibited \
     || echo "WARNING: could not add IPv6 REJECT rule (IPv6 may be slow, still blocked)"
 else
-  echo "WARNING: ip6tables not found; IPv6 is not filtered"
+  echo "ERROR: ip6tables not found; refusing to leave IPv6 unfiltered"; exit 1
 fi
 
 verify

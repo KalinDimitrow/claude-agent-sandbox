@@ -20,7 +20,8 @@ ensure_up() {
   running=$(podman container inspect -f '{{.State.Running}}' "$AGENT" 2>/dev/null || echo false)
   if [ "$running" != "true" ]; then
     podman-compose -p "$PROJECT" down >/dev/null 2>&1 || true   # fresh network namespace
-    podman-compose -p "$PROJECT" up -d
+    bin/git-mounts.sh
+    podman-compose -p "$PROJECT" -f docker-compose.yml -f compose.git.yml up -d
     for _ in $(seq 1 60); do   # wait up to 60s for firewall-init to finish
       st=$(podman container inspect -f '{{.State.Status}}' "$FW" 2>/dev/null || echo missing)
       [ "$st" = "exited" ] && break
@@ -44,16 +45,16 @@ ensure_up() {
 }
 
 pd=""
-# Fail early, with a readable message, if PROJECT_DIR in .env is unusable.
+# Fail early, with a readable message, if WORKTREES in .env is unusable.
 # (podman-compose does not expand "~", and then fails with a cryptic traceback.)
 if [ -f .env ]; then
-  pd=$(grep -E '^PROJECT_DIR=' .env | tail -1 | cut -d= -f2- || true)
+  pd=$(grep -E '^WORKTREES=' .env | tail -1 | cut -d= -f2- || true)
   case "$pd" in
     /*) ;;
-    *) echo "PROJECT_DIR in .env must be a full path starting with / (got: '${pd}'). Do not use ~." >&2
+    *) echo "WORKTREES in .env must be a full path starting with / (got: '${pd}'). Do not use ~." >&2
        exit 1 ;;
   esac
-  [ -d "$pd" ] || { echo "PROJECT_DIR does not exist: $pd" >&2; exit 1; }
+  [ -d "$pd" ] || { echo "WORKTREES does not exist: $pd" >&2; exit 1; }
 fi
 
 # In --acp mode stdout carries the protocol, so ALL setup output goes to stderr,
@@ -62,7 +63,7 @@ ensure_up >&2 </dev/null
 
 if [ "${1:-}" = "--acp-test" ]; then
   # Debug aid: do the ACP handshake by hand and show what the adapter says.
-  [ -n "${pd:-}" ] || { echo "--acp-test needs PROJECT_DIR in .env" >&2; exit 1; }
+  [ -n "${pd:-}" ] || { echo "--acp-test needs WORKTREES in .env" >&2; exit 1; }
   echo "Sending initialize + session/new (cwd=$pd) to the adapter; waiting ${ACP_TEST_WAIT:-25}s for replies..." >&2
   {
     printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}'
