@@ -79,7 +79,9 @@ suggested solutions (A, B, C...) to review and choose from. Notes marked
     (`server=/npmjs.org/1.1.1.1` and so on), return nothing for everything else
     (`address=/#/`), and let only dnsmasq reach the upstream resolver.
 
-- [ ] **IPv6 policy failures in `init-firewall.sh` are only warnings.**
+- [x] **IPv6 policy failures in `init-firewall.sh` are only warnings.**
+  Done 2026-11-30: option A (failures and missing `ip6tables` are fatal).
+  Option B (sysctl) not applied.
 
   **Suggested solutions:**
   - **A. Make them fatal.** In lines 145–156, replace each
@@ -109,7 +111,8 @@ suggested solutions (A, B, C...) to review and choose from. Notes marked
     - Option B: install via `npm install -g @anthropic-ai/claude-code@<version>`.
       npm checks package integrity.
 
-- [ ] **`.env` is not in `.gitignore`, and `.env.example`** (referenced in the
+- [x] **Won't fix (2026-11-30):** `.env` holds no secrets and stays committed;
+  no `.env.example` for now. **`.env` is not in `.gitignore`, and `.env.example`** (referenced in the
   comments) does not exist.
 
   **Suggested solution:** add `.env` to `.gitignore`. Create `.env.example`
@@ -223,7 +226,7 @@ suggested solutions (A, B, C...) to review and choose from. Notes marked
 - [x] **`init-firewall.sh` lines 159–173 duplicate `verify()`.** Done 2026-11-22.
   **Suggested solution:** replace them with a call to `verify`.
 
-- [ ] **Docker vs podman.** The compose and `.env` comments give Docker
+- [x] Done 2026-11-30 (option A, header rewritten; not renamed). **Docker vs podman.** The compose and `.env` comments give Docker
   commands, but the scripts are podman-only, and `userns_mode: keep-id` /
   `group_add: keep-groups` don't work with Docker.
   **Suggested solutions:**

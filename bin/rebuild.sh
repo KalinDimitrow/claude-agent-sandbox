@@ -78,6 +78,7 @@ else
   echo "No changes to ${TRACKED_FILES[*]} since last build; skipping rebuild."
 fi
 
-podman-compose -p "$PROJECT" up -d
+bin/git-mounts.sh
+podman-compose -p "$PROJECT" -f docker-compose.yml -f compose.git.yml up -d
 
 echo "Up. Run bin/claude-box.sh to start Claude Code."
