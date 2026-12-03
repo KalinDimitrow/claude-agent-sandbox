@@ -1,4 +1,5 @@
-# Base for every other image: essential build tools and the agent user.
+# Base for every other image: essential build tools, python3 (stdlib only, for
+# the bin/*.py scripts) and the agent user.
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -10,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     lld \
     pkg-config \
+    python3 \
     unzip \
     xz-utils \
     && rm -rf /var/lib/apt/lists/*

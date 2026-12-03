@@ -1,8 +1,37 @@
 # Sandbox review — findings (2026-11-21)
 
-Status: open. Nothing below has been fixed yet. Each issue lists one or more
-suggested solutions (A, B, C...) to review and choose from. Notes marked
-"Update" describe what changed since the original review.
+## What's left (2026-11-30)
+
+Done so far: modular Dockerfiles, old fallback removed, IPv6 failures fatal,
+podman-only comments, logic scripts in Python (stdlib only: `bin/git-mounts.py`,
+`bin/skills.py`; python3 in the base image), and git for the agent (`bin/git-mounts.py`: main repos'
+`.git` mounted read-only, commits allowed only on `agent/*` branches).
+
+Next, in order:
+1. **Start the sandbox from `~/Projects/claude-agent`**, not from the
+   worktree in `ClaudeRepos`. Otherwise the agent can edit its own firewall.
+2. **Create `agent/main`** in both worktrees, so the agent can commit.
+3. **`agent-home/` and skills: built 2026-12-01, not yet run live.** Shared
+   rules (`agent-home/AGENTS.md`) and skills for every agent; Claude's own
+   files in `agents/claude/` (CLAUDE.md imports AGENTS.md, settings.json
+   becomes managed settings). All mounted read-only.
+   `bin/skills.py` links skills for agent-home and for every project
+   with `.claude/skills-manifest.txt`. `claude-box.sh` runs it on each start.
+   Open: `agents/claude/settings.json` is still `{}`.
+4. **Bootstrap script** for a new PC or project: `git worktree add`,
+   `submodule init`, the `agent/main` branch. Also bump game's
+   `externals/claude-agent` submodule: it still holds the old setup.
+5. **Cargo cache volumes and memory/CPU limits** (see Functional below).
+6. Later: Claude version refresh, nightly drift, checksums, and the proxy
+   that replaces the IP allowlist (see below).
+
+Verified 2026-11-30: the sandbox starts with the fatal-IPv6 firewall, and
+the git mounts work (writes outside `refs/heads/agent/` and `objects/` fail).
+
+---
+
+Original review below. Each issue lists suggested solutions (A, B, C...).
+Notes marked "Update" describe what changed since the original review.
 
 ## Critical
 
@@ -120,7 +149,9 @@ suggested solutions (A, B, C...) to review and choose from. Notes marked
   `CLAUDE_VERSION`, `ACP_VERSION` and `WAYLAND_DISPLAY`, plus
   `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` commented out.
 
-- [ ] **Git config and hooks can run code on the host.**
+- [x] **Done 2026-11-30, a variant of B/C:** only the main repos' `.git` is mounted,
+  read-only except `objects/`, `refs/heads/agent/` and the worktree's own folder.
+  The `.git` pointer files are read-only. **Git config and hooks can run code on the host.**
   Update: this is wider than hooks. `.git/config` settings like
   `core.fsmonitor`, `core.pager`, aliases and filters also run commands.
   For `game/` and `agent-sandbox/` (both worktrees), hooks and config live in
@@ -147,7 +178,7 @@ suggested solutions (A, B, C...) to review and choose from. Notes marked
 
 ## Functional
 
-- [ ] **Git is broken in the container**: the worktree gitdirs
+- [x] **Done 2026-11-30**, see above. **Git is broken in the container**: the worktree gitdirs
   (`/home/kalin/Projects/game/.git`, `/home/kalin/Projects/claude-agent/.git`)
   are not mounted.
   Update: this breakage is currently what keeps hooks/config out of the
