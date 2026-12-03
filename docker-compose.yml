@@ -86,6 +86,16 @@ services:
       - ${WORKTREES:?Set WORKTREES in .env}:${WORKTREES}
       # Separate login state; your real ~/.claude is NOT exposed to the agent.
       - claude-config:/home/agent/.claude
+      # Shared setup for every agent (agent-home/: AGENTS.md, skills), read-only.
+      - ./agent-home:/opt/agent-home:ro
+      # Claude's own files (agents/claude/), on top of the claude-config volume.
+      # Project rules and skills come from the project itself, in WORKTREES.
+      - ./agents/claude/CLAUDE.md:/home/agent/.claude/CLAUDE.md:ro
+      - ./agent-home/skills:/home/agent/.claude/skills:ro
+      # Managed settings: highest priority, no project file can override them.
+      - ./agents/claude/settings.json:/etc/claude-code/managed-settings.json:ro
+      # Sandbox scripts (skills.py), reviewed copy only.
+      - ./bin:/opt/agent-sandbox/bin:ro
       # Desktop sockets. Run podman-compose from your desktop session, so that
       # XDG_RUNTIME_DIR and WAYLAND_DISPLAY are set.
       - ${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/${WAYLAND_DISPLAY:-wayland-0}:/home/agent/.xdg-runtime/${WAYLAND_DISPLAY:-wayland-0}

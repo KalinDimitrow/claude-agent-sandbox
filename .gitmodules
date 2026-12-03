@@ -1,0 +1,6 @@
+[submodule "agent-home/skills/.externals/anthropic-skills"]
+	path = agent-home/skills/.externals/anthropic-skills
+	url = https://github.com/anthropics/skills.git
+[submodule "agent-home/skills/.externals/superpowers"]
+	path = agent-home/skills/.externals/superpowers
+	url = https://github.com/obra/superpowers.git

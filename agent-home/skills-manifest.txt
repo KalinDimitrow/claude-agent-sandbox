@@ -1,0 +1,11 @@
+# Skills for every project, linked into skills/ by bin/skills.py --home.
+# One folder per line, relative to agent-home/. External skill repos go under
+# skills/.externals/ (as git submodules), e.g.:
+#   skills/.externals/rust-skills
+# Skills you write yourself: put the folder straight into skills/, no entry needed.
+
+# anthropics/skills (Apache-2.0): write, test and improve skills
+skills/.externals/anthropic-skills/skills/skill-creator
+# obra/superpowers (MIT): root cause before fixes; evidence before "done"
+skills/.externals/superpowers/skills/systematic-debugging
+skills/.externals/superpowers/skills/verification-before-completion

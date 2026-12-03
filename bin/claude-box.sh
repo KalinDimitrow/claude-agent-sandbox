@@ -20,7 +20,7 @@ ensure_up() {
   running=$(podman container inspect -f '{{.State.Running}}' "$AGENT" 2>/dev/null || echo false)
   if [ "$running" != "true" ]; then
     podman-compose -p "$PROJECT" down >/dev/null 2>&1 || true   # fresh network namespace
-    bin/git-mounts.sh
+    bin/git-mounts.py
     podman-compose -p "$PROJECT" -f docker-compose.yml -f compose.git.yml up -d
     for _ in $(seq 1 60); do   # wait up to 60s for firewall-init to finish
       st=$(podman container inspect -f '{{.State.Status}}' "$FW" 2>/dev/null || echo missing)
@@ -42,6 +42,14 @@ ensure_up() {
     podman logs "$FW" 2>&1 | tail -15 >&2 || true
     exit 1
   fi
+
+  # Skills: agent-home/ here on the host (this copy is trusted), and every
+  # project in WORKTREES with a .claude/skills-manifest.txt inside the
+  # container (those files are the agent's to edit, so not on the host).
+  bin/skills.py --home agent-home >/dev/null \
+    || echo "WARNING: syncing agent-home skills failed" >&2
+  podman exec "$AGENT" /opt/agent-sandbox/bin/skills.py --all "$pd" >/dev/null \
+    || echo "WARNING: syncing project skills failed; run /opt/agent-sandbox/bin/skills.py --all $pd in the sandbox" >&2
 }
 
 pd=""
