@@ -61,10 +61,13 @@ def repo_mounts(git_dir: Path, worktrees: Path) -> list[str]:
 
     agent_refs = git_dir / "refs/heads" / BRANCH_PREFIX
     agent_logs = git_dir / "logs/refs/heads" / BRANCH_PREFIX
+    lfs = git_dir / "lfs"
     # Bind-mount sources must exist; a host `git gc` may remove empty ones.
-    agent_refs.mkdir(parents=True, exist_ok=True)
-    agent_logs.mkdir(parents=True, exist_ok=True)
-    mounts = [ro(git_dir), rw(git_dir / "objects"), rw(agent_refs), rw(agent_logs)]
+    for d in (agent_refs, agent_logs, lfs):
+        d.mkdir(parents=True, exist_ok=True)
+    # objects/ and lfs/ only hold content stored under its checksum, nothing
+    # git would run.
+    mounts = [ro(git_dir), rw(git_dir / "objects"), rw(lfs), rw(agent_refs), rw(agent_logs)]
 
     for admin, wt_git in found:
         if not wt_git.is_file():
