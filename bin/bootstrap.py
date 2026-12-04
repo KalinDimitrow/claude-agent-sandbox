@@ -3,7 +3,9 @@
 host, in the sandbox copy you start the sandbox from (not one in WORKTREES).
 
   bootstrap.py                  check .env and tools, fetch the global skill
-                                submodules, link them, and list the projects
+                                submodules, link them, and list the projects.
+                                Also warns when a project's rust-toolchain.toml
+                                pins a toolchain RUST_TOOLCHAINS does not bake in
   bootstrap.py add <project>    make PROJECT_DIR/<project> available to the agent:
                                 a worktree WORKTREES/<project> on AGENT_BRANCH,
                                 with its submodules
@@ -15,13 +17,14 @@ those, including their submodules' git config. Git runs only in your own
 repos, and in a worktree right after creating it. Building and starting stay
 with rebuild.sh and claude-box.sh.
 
-Standard library only, Python 3.10+.
+Standard library only, Python 3.11+ (tomllib).
 """
 import argparse
 import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 from sandbox_env import BRANCH_PREFIX, ROOT, read_env
@@ -74,6 +77,42 @@ def load_settings() -> tuple[Path, Path, str]:
     if problems:
         raise SetupError("\n".join(problems))
     return paths["PROJECT_DIR"], paths["WORKTREES"], branch
+
+
+# Installed with every toolchain by rustup's default profile.
+DEFAULT_COMPONENTS = {"rustc", "cargo", "rust-std", "rust-docs", "rustfmt", "clippy"}
+
+
+def baked_toolchains(value: str) -> dict[str, set[str]]:
+    baked = {}
+    for spec in value.split():
+        name, *components = spec.split("+")
+        baked[name] = set(components)
+    return baked
+
+
+def toolchain_warnings(projects: Path) -> list[str]:
+    baked = baked_toolchains(read_env().get("RUST_TOOLCHAINS", ""))
+    warnings = []
+    for pin in sorted(projects.glob("*/rust-toolchain.toml")):
+        project = pin.parent.name
+        try:
+            toolchain = tomllib.loads(pin.read_text()).get("toolchain", {})
+        except tomllib.TOMLDecodeError as e:
+            warnings.append(f"{project}: rust-toolchain.toml is not valid TOML ({e})")
+            continue
+        channel = toolchain.get("channel")
+        if not channel or channel == "stable":
+            continue
+        if channel not in baked:
+            warnings.append(f"{project} pins {channel}, which RUST_TOOLCHAINS in .env does not "
+                            f"include; cargo will fail in the sandbox. Add it, then bin/rebuild.sh")
+            continue
+        missing = set(toolchain.get("components", [])) - DEFAULT_COMPONENTS - baked[channel]
+        if missing:
+            warnings.append(f"{project} needs {', '.join(sorted(missing))} for {channel}; add "
+                            f"'+{'+'.join(sorted(missing))}' to it in RUST_TOOLCHAINS, then bin/rebuild.sh")
+    return warnings
 
 
 def setup_sandbox(dry_run: bool) -> None:
@@ -163,6 +202,8 @@ def main() -> int:
 
     try:
         projects, worktrees, branch = load_settings()
+        for w in toolchain_warnings(projects):
+            print(f"warning: {w}", file=sys.stderr)
         if args.command == "add":
             add_project(projects, worktrees, branch, args.project, args.name, args.dry_run)
         else:
