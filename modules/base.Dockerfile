@@ -1,5 +1,5 @@
-# Base for every other image: essential build tools, python3 (stdlib only, for
-# the bin/*.py scripts) and the agent user.
+# Base for every other image: essential build tools, git with LFS, python3
+# (stdlib only, for the bin/*.py scripts) and the agent user.
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -9,12 +9,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     clang \
     curl \
     git \
+    git-lfs \
     lld \
     pkg-config \
     python3 \
     unzip \
     xz-utils \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && git lfs install --system --skip-repo
 
 # Ubuntu 24.04 ships a default "ubuntu" user at UID 1000; replace it so the
 # container user matches the host UID on the mounted project.
