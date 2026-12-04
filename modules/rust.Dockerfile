@@ -1,5 +1,5 @@
 # Rust via rustup: stable toolchain with lint/format/IDE components, eza, and
-# a pinned nightly for projects that require one.
+# the extra toolchains projects pin (RUST_TOOLCHAINS in .env).
 ARG PARENT=localhost/sandbox-base
 FROM ${PARENT}
 
@@ -29,8 +29,17 @@ ENV PATH="/home/${AGENT_USER}/.cargo/bin:${PATH}"
 RUN cargo install eza --locked
 
 # rustup fetches a rust-toolchain.toml pin from static.rust-lang.org, which the
-# runtime firewall blocks; installing it at build time avoids that. Match the
-# mounted project's rust-toolchain.toml.
-ARG RUST_NIGHTLY_VERSION=2026-07-15
-RUN rustup toolchain install "nightly-${RUST_NIGHTLY_VERSION}" \
-      --component rustc-codegen-cranelift-preview
+# runtime firewall blocks; installing it at build time avoids that.
+# RUST_TOOLCHAINS (from .env): space-separated, components after "+", e.g.
+# "nightly-2026-07-15+rustc-codegen-cranelift-preview". bin/bootstrap.py warns
+# when a project's rust-toolchain.toml asks for something not listed here.
+ARG RUST_TOOLCHAINS=""
+RUN set -e; \
+    for spec in ${RUST_TOOLCHAINS}; do \
+      toolchain="${spec%%+*}"; \
+      args=""; \
+      case "$spec" in *+*) \
+        for c in $(echo "${spec#*+}" | tr '+' ' '); do args="$args --component $c"; done ;; \
+      esac; \
+      rustup toolchain install "$toolchain" $args; \
+    done

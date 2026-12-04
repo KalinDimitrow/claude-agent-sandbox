@@ -31,11 +31,14 @@ MODULES=(
 TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile firewall/Dockerfile docker-compose.yml bin/rebuild.sh)
 # The .env values passed to the image builds. Other .env settings only apply
 # at `up`, so changing them needs a restart, not a rebuild.
-BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION)
+BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION RUST_TOOLCHAINS)
 STATE_FILE=".last-build-state"
 
 env_value() {
-  [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true
+  local v
+  v="$([ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true)"
+  v="${v%\"}"; v="${v#\"}"
+  printf '%s' "$v"
 }
 
 state() {
