@@ -1,33 +1,47 @@
 # Sandbox review — findings (2026-11-21)
 
-## What's left (2026-11-30)
+## Current state (2026-12-04)
 
-Done so far: modular Dockerfiles, old fallback removed, IPv6 failures fatal,
-podman-only comments, logic scripts in Python (stdlib only: `bin/git-mounts.py`,
-`bin/skills.py`; python3 in the base image), and git for the agent (`bin/git-mounts.py`: main repos'
-`.git` mounted read-only, commits allowed only on `agent/*` branches).
+Done:
+- Modular Dockerfiles (`modules/`), old fallback removed, podman-only comments.
+- Firewall: IPv6 failures are fatal.
+- Git for the agent (`bin/git-mounts.py`): only the main repos' `.git` is
+  mounted, read-only except `objects/`, `lfs/` and `refs/heads/agent/`; the
+  agent commits only on `agent/*` branches (`AGENT_BRANCH`), only when asked,
+  as `GIT_USER_NAME`/`GIT_USER_EMAIL` from `.env`. Git LFS in the image.
+- The sandbox runs from `~/Projects/claude-agent`, outside `WORKTREES`, so
+  the agent cannot edit its own firewall, rules or scripts;
+  `bin/bootstrap.py` refuses to run from inside `WORKTREES`.
+- Shared rules and skills: `agent-home/AGENTS.md` and global skills
+  (skill-creator, systematic-debugging, verification-before-completion);
+  Claude's own files in `agents/claude/`. `agents/claude/settings.json`
+  stays `{}` on purpose: the mounts and firewall are the real limits.
+- Project skills: `.claude/skills-manifest.txt` per project, linked by
+  `bin/skills.py` on every start (`--update` moves skill submodules).
+- `bin/bootstrap.py`: checks `.env`, sets up global skills, adds projects
+  (worktree on `AGENT_BRANCH`, submodules).
+- Logic scripts in Python, standard library only; python3 in the base image.
+- `rebuild.sh` rebuilds only when build values in `.env` change.
+- Committed, not yet live: `cargo-registry` volume, memory/CPU limits
+  (`AGENT_MEMORY`, `AGENT_CPUS`).
 
-Next, in order:
-1. **Start the sandbox from `~/Projects/claude-agent`**, not from the
-   worktree in `ClaudeRepos`. Otherwise the agent can edit its own firewall.
-2. **Create `agent/main`** in both worktrees, so the agent can commit.
-3. **`agent-home/` and skills: built 2026-12-01, not yet run live.** Shared
-   rules (`agent-home/AGENTS.md`) and skills for every agent; Claude's own
-   files in `agents/claude/` (CLAUDE.md imports AGENTS.md, settings.json
-   becomes managed settings). All mounted read-only.
-   `bin/skills.py` links skills for agent-home and for every project
-   with `.claude/skills-manifest.txt`. `claude-box.sh` runs it on each start.
-   Done: `agents/claude/settings.json` stays `{}` on purpose (2026-12-04);
-   the sandbox mounts and firewall are the real limits.
-4. **Bootstrap script** for a new PC or project: `git worktree add`,
-   `submodule init`, the `agent/main` branch. Also bump game's
-   `externals/claude-agent` submodule: it still holds the old setup.
-5. **Cargo cache volumes and memory/CPU limits** (see Functional below).
-6. Later: Claude version refresh, nightly drift, checksums, and the proxy
-   that replaces the IP allowlist (see below).
+Open:
+1. Go live with the latest commits (merge, `stop.sh`, `claude-box.sh`), then
+   check the cargo volume, the limits (podman may need the systemd CPU
+   controller delegated) and `bootstrap.py` on the real host.
+2. game: move `externals/claude-agent` to agent-sandbox `main` again once
+   the commits above are merged.
+3. Merge PRs with "Create a merge commit": "Rebase and merge" gives the
+   commits new IDs, and `agent/claude-work` then diverges from `main`.
 
-Verified 2026-11-30: the sandbox starts with the fatal-IPv6 firewall, and
-the git mounts work (writes outside `refs/heads/agent/` and `objects/` fail).
+Later (details in the review below):
+4. `CLAUDE_VERSION=stable` never refreshes.
+5. `RUST_NIGHTLY_VERSION` can drift from game's `rust-toolchain.toml`.
+6. Downloads are not checksummed (Blender, nodesource, Claude, rustup).
+7. Module list per project; eza from a release binary.
+8. Startup relies on timing (`sleep 3`).
+9. Internal network plus proxy instead of the IP allowlist: closes the open
+   GitHub ranges and the DNS leak. The largest item.
 
 ---
 
@@ -40,7 +54,8 @@ Notes marked "Update" describe what changed since the original review.
   copy the host runs. Agent changes reach the live sandbox only through a
   reviewed commit/merge. Original finding kept below for reference.
 
-- [ ] **Agent can edit its own firewall.** `PROJECT_DIR=/home/kalin/Projects/ClaudeRepos`
+- [x] **Fixed 2026-12-04** by running the sandbox from `~/Projects/claude-agent`, outside
+  `WORKTREES` (`bin/bootstrap.py` checks it). **Agent can edit its own firewall.** `PROJECT_DIR=/home/kalin/Projects/ClaudeRepos`
   contains `agent-sandbox/`, so `init-firewall.sh` and `docker-compose.yml` are
   writable from inside the container (verified). `init-firewall.sh` is
   bind-mounted, so edits apply on the next `up` with no rebuild.
@@ -195,7 +210,8 @@ Notes marked "Update" describe what changed since the original review.
     commit doesn't. The agent can still swap the `.git` pointer file, so the
     host risk stays.
 
-- [ ] **No persistent cargo caches**: `~/.cargo-target-cache` (used by game's
+- [x] **Done 2026-12-04:** `cargo-registry` volume; build output stays in each project
+  (`CARGO_TARGET_DIR=<project>/target/agent`). **No persistent cargo caches**: `~/.cargo-target-cache` (used by game's
   CLAUDE.md) and `~/.cargo/registry` are not volumes, so every `down` means a
   full Bevy rebuild plus re-downloading crates.
 
@@ -211,7 +227,7 @@ Notes marked "Update" describe what changed since the original review.
   Alternative: use `sccache` with one cache volume instead of a shared target
   dir.
 
-- [ ] **No memory/CPU limits** (only `pids_limit`).
+- [x] **Done 2026-12-04:** `AGENT_MEMORY`/`AGENT_CPUS` in `.env`. **No memory/CPU limits** (only `pids_limit`).
 
   **Suggested solution:** the host has 16 cores and 62 GB RAM. Something like:
   ```yaml
@@ -301,14 +317,3 @@ Notes marked "Update" describe what changed since the original review.
   - **B. Don't bake the nightly into the image at all.** rustup installs it on
     first use from `rust-toolchain.toml`. Needs `~/.rustup` as a named volume,
     and the rustup domains in the allowlist.
-
-## Suggested order
-
-1. ~~Critical: move the sandbox out of `PROJECT_DIR` and add the guard.~~
-   Won't fix, see above.
-2. Quick wins: make IPv6 failures fatal, remove the duplicate `verify()`,
-   fix `.env`/`.gitignore`, fix the podman comments.
-3. Cargo volumes and resource limits.
-4. Separate clones plus fetch from the host (fixes git and hooks together).
-5. Internal network plus proxy (replaces the GitHub, IP-allowlist, DNS and
-   startup-timing items).
