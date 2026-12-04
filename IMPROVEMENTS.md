@@ -35,7 +35,8 @@ Open:
    commits new IDs, and `agent/claude-work` then diverges from `main`.
 
 Later (details in the review below):
-4. `CLAUDE_VERSION=stable` never refreshes.
+4. ~~`CLAUDE_VERSION=stable` never refreshes.~~
+   Done 2026-12-04: exact version in `.env`, updated by `bin/update-claude.py`.
 5. ~~`RUST_NIGHTLY_VERSION` can drift from game's `rust-toolchain.toml`.~~
    Done 2026-12-04: `RUST_TOOLCHAINS` in `.env`; `bootstrap.py` warns on drift.
 6. Downloads are not checksummed (Blender, nodesource, Claude, rustup).
@@ -238,7 +239,8 @@ Notes marked "Update" describe what changed since the original review.
   ```
   If Bevy builds run out of memory, also set `CARGO_BUILD_JOBS` (e.g. 8).
 
-- [ ] **Dockerfile layer order / Claude version refresh.**
+- [x] **Done 2026-12-04:** `CLAUDE_VERSION` pinned in `.env` (option A), `bin/update-claude.py`
+  updates it and rebuilds. **Dockerfile layer order / Claude version refresh.**
   Update: mostly fixed. `agents/claude` is now the last module, so bumping
   `CLAUDE_VERSION` no longer rebuilds rust/blender. Still open: `stable` never
   refreshes, because `rebuild.sh --force` still uses podman's build cache.
