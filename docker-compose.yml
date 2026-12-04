@@ -58,6 +58,11 @@ services:
     # so the agent can write your project.
     userns_mode: keep-id
     pids_limit: 512
+    # Upper limits, nothing is reserved; set in .env. At the memory limit the
+    # biggest process inside is killed (no swap); at the CPU limit it is slowed.
+    mem_limit: ${AGENT_MEMORY:-24g}
+    memswap_limit: ${AGENT_MEMORY:-24g}
+    cpus: ${AGENT_CPUS:-12}
     environment:
       # Updates happen by rebuilding the image, not inside the container
       # (in-container updates would be lost on exit anyway).
@@ -91,6 +96,9 @@ services:
       - ${WORKTREES:?Set WORKTREES in .env}:${WORKTREES}
       # Separate login state; your real ~/.claude is NOT exposed to the agent.
       - claude-config:/home/agent/.claude
+      # Downloaded crates survive restarts (build output stays in each
+      # project, e.g. CARGO_TARGET_DIR=<project>/target/agent).
+      - cargo-registry:/home/agent/.cargo/registry
       # Shared setup for every agent (agent-home/: AGENTS.md, skills), read-only.
       - ./agent-home:/opt/agent-home:ro
       # Claude's own files (agents/claude/), on top of the claude-config volume.
@@ -120,7 +128,8 @@ services:
     tty: true
 
 # Podman-managed storage (not a folder in your project). Holds Claude's login
-# and settings so they survive container restarts. Deleted only by
-# `podman-compose down -v` or `podman volume rm`.
+# and settings, and cargo's crate downloads, so they survive container
+# restarts. Deleted only by `podman-compose down -v` or `podman volume rm`.
 volumes:
   claude-config:
+  cargo-registry:
