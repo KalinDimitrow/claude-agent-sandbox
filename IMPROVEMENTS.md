@@ -17,7 +17,8 @@ Next, in order:
    becomes managed settings). All mounted read-only.
    `bin/skills.py` links skills for agent-home and for every project
    with `.claude/skills-manifest.txt`. `claude-box.sh` runs it on each start.
-   Open: `agents/claude/settings.json` is still `{}`.
+   Done: `agents/claude/settings.json` stays `{}` on purpose (2026-12-04);
+   the sandbox mounts and firewall are the real limits.
 4. **Bootstrap script** for a new PC or project: `git worktree add`,
    `submodule init`, the `agent/main` branch. Also bump game's
    `externals/claude-agent` submodule: it still holds the old setup.
