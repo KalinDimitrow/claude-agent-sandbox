@@ -39,7 +39,9 @@ Later (details in the review below):
    Done 2026-12-04: exact version in `.env`, updated by `bin/update-claude.py`.
 5. ~~`RUST_NIGHTLY_VERSION` can drift from game's `rust-toolchain.toml`.~~
    Done 2026-12-04: `RUST_TOOLCHAINS` in `.env`; `bootstrap.py` warns on drift.
-6. Downloads are not checksummed (Blender, nodesource, Claude, rustup).
+6. ~~Downloads are not checksummed (Blender, nodesource, Claude, rustup).~~
+   Won't fix (2026-12-04): all over HTTPS from official sources, and the image
+   only runs inside the sandbox.
 7. Module list per project; eza from a release binary.
 8. Startup relies on timing (`sleep 3`).
 9. Internal network plus proxy instead of the IP allowlist: closes the open
@@ -138,7 +140,8 @@ Notes marked "Update" describe what changed since the original review.
     `sysctls: [net.ipv6.conf.all.disable_ipv6=1]` to `netns-holder`.
   - Do both: A and B together are only a few lines.
 
-- [ ] **Downloads are not checksummed** (Blender, nodesource, claude, rustup).
+- [x] **Won't fix (2026-12-04):** all downloads are HTTPS from official sources, and the
+  image only runs inside the sandbox. **Downloads are not checksummed** (Blender, nodesource, claude, rustup).
   Bun is gone.
 
   **Suggested solutions:**
