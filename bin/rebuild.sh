@@ -28,19 +28,27 @@ MODULES=(
 # Files baked into the images at build time. init-firewall.sh is deliberately
 # excluded: it's bind-mounted read-only at runtime (see docker-compose.yml),
 # so edits to it take effect on the next `up` without needing a rebuild.
-TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile firewall/Dockerfile docker-compose.yml .env bin/rebuild.sh)
+TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile firewall/Dockerfile docker-compose.yml bin/rebuild.sh)
+# The .env values passed to the image builds. Other .env settings only apply
+# at `up`, so changing them needs a restart, not a rebuild.
+BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION)
 STATE_FILE=".last-build-state"
+
+env_value() {
+  [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true
+}
 
 state() {
   # git hash-object reads each file's current on-disk content, so uncommitted
   # edits count too, not just committed ones.
-  for f in "${TRACKED_FILES[@]}"; do
-    git hash-object "$f"
-  done | sha256sum | cut -d' ' -f1
-}
-
-env_value() {
-  [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true
+  {
+    for f in "${TRACKED_FILES[@]}"; do
+      git hash-object "$f"
+    done
+    for key in "${BUILD_ENV_KEYS[@]}"; do
+      echo "$key=$(env_value "$key")"
+    done
+  } | sha256sum | cut -d' ' -f1
 }
 
 PROJECT="$(env_value COMPOSE_PROJECT_NAME)"
@@ -50,7 +58,7 @@ build_modules() {
   [ "${MODULES[0]}" = "base" ] || { echo "MODULES must start with base" >&2; exit 1; }
 
   local args=() key value parent="" m
-  for key in HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION; do
+  for key in "${BUILD_ENV_KEYS[@]}"; do
     value="$(env_value "$key")"
     [ -n "$value" ] && args+=(--build-arg "$key=$value")
   done
