@@ -30,4 +30,4 @@ an explicit instruction to change the code.
 ## Git
 
 You can commit only on branches under `agent/` (the sandbox mounts everything
-else read-only). Committing there is fine; never push.
+else read-only). Commit only when explicitly asked to; never push.
