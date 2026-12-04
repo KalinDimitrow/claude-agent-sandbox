@@ -36,7 +36,8 @@ Open:
 
 Later (details in the review below):
 4. `CLAUDE_VERSION=stable` never refreshes.
-5. `RUST_NIGHTLY_VERSION` can drift from game's `rust-toolchain.toml`.
+5. ~~`RUST_NIGHTLY_VERSION` can drift from game's `rust-toolchain.toml`.~~
+   Done 2026-12-04: `RUST_TOOLCHAINS` in `.env`; `bootstrap.py` warns on drift.
 6. Downloads are not checksummed (Blender, nodesource, Claude, rustup).
 7. Module list per project; eza from a release binary.
 8. Startup relies on timing (`sleep 3`).
@@ -308,7 +309,8 @@ Notes marked "Update" describe what changed since the original review.
       cargo-binstall first.
     - Option C: drop eza and use `ls`.
 
-- [ ] **`RUST_NIGHTLY_VERSION` can drift from the project's
+- [x] **Done 2026-12-04:** `RUST_TOOLCHAINS` in `.env` (option A without a script),
+  `bin/bootstrap.py` warns when a project's pin is missing. **`RUST_NIGHTLY_VERSION` can drift from the project's
   `rust-toolchain.toml`.**
   **Suggested solutions:**
   - **A. `rebuild.sh` reads it from the project:**
