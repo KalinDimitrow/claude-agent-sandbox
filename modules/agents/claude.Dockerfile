@@ -18,15 +18,19 @@ RUN if ! command -v npm >/dev/null; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
-ARG ACP_VERSION=0.66.0
-RUN npm install -g "@agentclientprotocol/claude-agent-acp@${ACP_VERSION}"
+# Both versions come from .env through bin/rebuild.sh; no defaults, so a
+# missing value stops the build instead of installing something unplanned.
+ARG ACP_VERSION
+RUN test -n "${ACP_VERSION}" || { echo "Set ACP_VERSION in .env" >&2; exit 1; }; \
+    npm install -g "@agentclientprotocol/claude-agent-acp@${ACP_VERSION}"
 
 ARG AGENT_USER=agent
 USER ${AGENT_USER}
 
-# "stable", "latest", or a pinned version such as 2.1.89.
-ARG CLAUDE_VERSION=stable
-RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh \
+# An exact version such as 2.1.332 (bin/update-claude.py sets it).
+ARG CLAUDE_VERSION
+RUN test -n "${CLAUDE_VERSION}" || { echo "Set CLAUDE_VERSION in .env (bin/update-claude.py)" >&2; exit 1; }; \
+    curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh \
     && bash /tmp/claude-install.sh "${CLAUDE_VERSION}" \
     && rm /tmp/claude-install.sh
 ENV PATH="/home/${AGENT_USER}/.local/bin:${PATH}"

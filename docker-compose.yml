@@ -46,10 +46,6 @@ services:
     build:
       context: modules/agents
       dockerfile: agents.Dockerfile
-      args:
-        HOST_UID: ${HOST_UID:-1000}
-        CLAUDE_VERSION: ${CLAUDE_VERSION:-stable}
-        ACP_VERSION: ${ACP_VERSION:-0.66.0}
     network_mode: "service:netns-holder"
     working_dir: ${WORKTREES}
     cap_drop: [ALL]
