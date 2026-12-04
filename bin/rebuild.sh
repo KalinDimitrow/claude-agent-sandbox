@@ -56,6 +56,10 @@ state() {
 
 PROJECT="$(env_value COMPOSE_PROJECT_NAME)"
 [ -n "$PROJECT" ] || { echo "Set COMPOSE_PROJECT_NAME in .env" >&2; exit 1; }
+# Versions baked into the image have no defaults; fail before a long build.
+for key in CLAUDE_VERSION ACP_VERSION; do
+  [ -n "$(env_value "$key")" ] || { echo "Set $key in .env" >&2; exit 1; }
+done
 
 build_modules() {
   [ "${MODULES[0]}" = "base" ] || { echo "MODULES must start with base" >&2; exit 1; }
