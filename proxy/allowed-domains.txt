@@ -18,14 +18,17 @@ s-cdn.anthropic.com
 
 # Antigravity: exchanging the sign-in code for its token (the sign-in page
 # itself opens on the host, via bin/claude-box.sh --signin), its backend
-# (Gemini Code Assist) and the Gemini API. The Gemini API's file uploads are
-# a way out for anyone holding an API key, like api.anthropic.com's; accepted,
-# as nothing in the box is secret apart from the logins, which can be revoked.
+# (Gemini Code Assist), the Gemini API, and the account info it reads after
+# sign-in (www.googleapis.com/oauth2/v2/userinfo). The Gemini API's file
+# uploads, and Cloud Storage uploads on www.googleapis.com, are a way out for
+# anyone holding a key, like api.anthropic.com's; accepted, as nothing in the
+# box is secret apart from the logins, which can be revoked.
 # Not play.googleapis.com: only Google's usage statistics.
 oauth2.googleapis.com
 cloudcode-pa.googleapis.com
 daily-cloudcode-pa.googleapis.com
 generativelanguage.googleapis.com
+www.googleapis.com
 
 # npm
 registry.npmjs.org
