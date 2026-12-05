@@ -21,6 +21,7 @@ app's token ends up in the container, never a Google session.
 Standard library only, Python 3.10+.
 """
 import http.server
+import socket
 import subprocess
 import sys
 import threading
@@ -86,16 +87,30 @@ def relay(agent: str, url: str, target: urllib.parse.ParseResult) -> None:
         def log_message(self, *args):
             pass
 
+    class Server6(http.server.HTTPServer):
+        address_family = socket.AF_INET6
+
+    # "localhost" can mean 127.0.0.1 or ::1, and browsers differ in which they
+    # try, so both are served; ::1 only if the host has IPv6.
+    servers = []
     try:
-        server = http.server.HTTPServer(("127.0.0.1", target.port), Handler)
+        servers.append(http.server.HTTPServer(("127.0.0.1", target.port), Handler))
     except OSError as e:
         raise SigninError(f"cannot listen on 127.0.0.1:{target.port} on the host: {e}")
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        servers.append(Server6(("::1", target.port), Handler))
+    except OSError:
+        pass
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
     # Listening before the browser opens, so a quick answer is not missed.
     webbrowser.open(url)
-    print(f"Waiting up to {TIMEOUT_SECONDS // 60} minutes for Google's answer on 127.0.0.1:{target.port}...")
+    print(f"Waiting up to {TIMEOUT_SECONDS // 60} minutes for Google's answer on localhost:{target.port}.\n"
+          f"Keep this running until the browser tab says \"Signed in\". If no browser opened,\n"
+          f"copy the address above into your browser now.")
     finished = done.wait(TIMEOUT_SECONDS)
-    server.shutdown()
+    for server in servers:
+        server.shutdown()
     if not finished:
         raise SigninError("timed out; start the sign-in in the app again")
     if not outcome.get("ok"):
