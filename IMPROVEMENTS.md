@@ -43,9 +43,15 @@ Later (details in the review below):
    Won't fix (2026-12-04): all over HTTPS from official sources, and the image
    only runs inside the sandbox.
 7. Module list per project; eza from a release binary.
-8. Startup relies on timing (`sleep 3`).
-9. Internal network plus proxy instead of the IP allowlist: closes the open
-   GitHub ranges and the DNS leak. The largest item.
+8. ~~Startup relies on timing (`sleep 3`).~~
+   Done 2026-12-05 with #9: no firewall step any more; `claude-box.sh` checks
+   the network from inside the agent instead.
+9. ~~Internal network plus proxy instead of the IP allowlist.~~
+   Built 2026-12-05, not yet tested on the host: the agent sits on an
+   internal network (no route, no DNS) and reaches only the hosts in
+   `proxy/allowed-domains.txt` through squid (`proxy/`), which checks the
+   CONNECT host and the TLS server name and logs every request.
+   `firewall/` is gone.
 
 ---
 
