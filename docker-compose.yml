@@ -96,8 +96,14 @@ services:
       # Downloaded crates survive restarts (build output stays in each
       # project, e.g. CARGO_TARGET_DIR=<project>/target/agent).
       - cargo-registry:/home/agent/.cargo/registry
-      # Claude Desktop's sign-in and settings (bin/claude-box.sh --desktop).
+      # Desktop apps' settings and sign-ins: ~/.config as a whole (Chrome's
+      # profile, Antigravity app and IDE), Claude Desktop in its own volume,
+      # and Antigravity's ~/.gemini (CLI sign-in) and ~/.antigravity
+      # (IDE extensions).
+      - agent-config:/home/agent/.config
       - claude-desktop-config:/home/agent/.config/Claude
+      - antigravity-gemini:/home/agent/.gemini
+      - antigravity-home:/home/agent/.antigravity
       # Shared setup for every agent (agent-home/: AGENTS.md, skills), read-only.
       - ./agent-home:/opt/agent-home:ro
       # Claude's own files (agents/claude/), on top of the claude-config volume.
@@ -143,3 +149,6 @@ volumes:
   claude-config:
   cargo-registry:
   claude-desktop-config:
+  agent-config:
+  antigravity-gemini:
+  antigravity-home:
