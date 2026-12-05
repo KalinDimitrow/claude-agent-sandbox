@@ -43,7 +43,7 @@ RUN set -e; \
     install_one /tmp/antigravity/antigravity-ide-linux-x64.tar.gz /opt/antigravity/ide \
       antigravity-ide antigravity antigravity-ide "Antigravity IDE"; \
     install_one /tmp/antigravity/antigravity-cli-linux-x64.tar.gz /opt/antigravity/cli \
-      agy agy antigravity-cli; \
+      agy agy antigravity-cli antigravity; \
     rm -rf /tmp/antigravity
 
 # Updates come from a new tarball and a rebuild, not from inside the container.
