@@ -1,0 +1,28 @@
+# Hosts the agent may reach, one per line, exact names (no wildcards).
+# Read by squid at start: edit, then bin/stop.sh && bin/claude-box.sh.
+
+# Claude: API, login, installer downloads
+api.anthropic.com
+claude.ai
+platform.claude.com
+downloads.claude.ai
+
+# npm
+registry.npmjs.org
+
+# Rust: crates, crate search and docs. Not static.rust-lang.org: toolchains
+# are baked into the image (RUST_TOOLCHAINS in .env), never fetched at runtime.
+index.crates.io
+static.crates.io
+crates.io
+docs.rs
+
+# GitHub, read-only use: clone/fetch, archives, raw files, release assets,
+# LFS objects. api.github.com, gist.github.com and uploads.github.com stay
+# out, so nothing can be posted to GitHub.
+github.com
+codeload.github.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+github-cloud.githubusercontent.com
+media.githubusercontent.com

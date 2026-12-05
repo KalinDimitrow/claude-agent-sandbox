@@ -1,7 +1,6 @@
 #!/bin/bash
-# Stop and remove the sandbox containers (agent, firewall-init, netns-holder).
-# The next bin/claude-box.sh starts them again with a fresh network namespace
-# and re-runs the firewall.
+# Stop and remove the sandbox containers (agent and proxy).
+# The next bin/claude-box.sh starts them again and re-runs the network checks.
 #
 #   stop.sh    stop the sandbox
 #

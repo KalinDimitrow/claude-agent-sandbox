@@ -1,6 +1,7 @@
 #!/bin/bash
-# Start the sandbox if needed, REFUSE to continue unless the firewall succeeded,
-# then run Claude inside the container.
+# Start the sandbox if needed, REFUSE to continue unless the network checks
+# pass (only the proxy's allowed hosts are reachable), then run Claude inside
+# the container.
 #
 #   claude-box.sh          interactive Claude Code in your terminal
 #   claude-box.sh --acp    ACP adapter on stdin/stdout, for JetBrains IDEs
@@ -12,36 +13,41 @@ cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
 
 PROJECT="$(grep -E '^COMPOSE_PROJECT_NAME=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
 [ -n "$PROJECT" ] || { echo "Set COMPOSE_PROJECT_NAME in .env" >&2; exit 1; }
-FW="${PROJECT}_firewall-init_container"
+PROXY="${PROJECT}_proxy_container"
 AGENT="${PROJECT}_claude_container"
 
+refuse() {
+  echo "Network check failed: $1. Stopping the agent." >&2
+  podman stop "$AGENT" >/dev/null 2>&1 || true
+  podman logs --tail 15 "$PROXY" >&2 2>&1 || true
+  exit 1
+}
+
+# From inside the agent: allowed hosts work through the proxy, nothing else does.
+verify_network() {
+  local reach=(podman exec "$AGENT" curl -s -o /dev/null --max-time 10)
+  local ok=""
+  for _ in $(seq 1 15); do   # the proxy may still be starting
+    if "${reach[@]}" https://api.anthropic.com; then ok=1; break; fi
+    sleep 1
+  done
+  [ -n "$ok" ] || refuse "api.anthropic.com is not reachable through the proxy"
+  "${reach[@]}" https://example.com && refuse "example.com is reachable (not on the allowlist)"
+  "${reach[@]}" https://api.github.com && refuse "api.github.com is reachable (not on the allowlist)"
+  "${reach[@]}" --noproxy '*' https://1.1.1.1 && refuse "the agent has a direct route out"
+  podman exec "$AGENT" getent hosts example.com >/dev/null && refuse "the agent can resolve names itself (DNS)"
+  return 0
+}
+
 ensure_up() {
-  local running st code
+  local running
   running=$(podman container inspect -f '{{.State.Running}}' "$AGENT" 2>/dev/null || echo false)
   if [ "$running" != "true" ]; then
-    podman-compose -p "$PROJECT" down >/dev/null 2>&1 || true   # fresh network namespace
+    podman-compose -p "$PROJECT" down >/dev/null 2>&1 || true
     bin/git-mounts.py
     podman-compose -p "$PROJECT" -f docker-compose.yml -f compose.git.yml up -d
-    for _ in $(seq 1 60); do   # wait up to 60s for firewall-init to finish
-      st=$(podman container inspect -f '{{.State.Status}}' "$FW" 2>/dev/null || echo missing)
-      [ "$st" = "exited" ] && break
-      sleep 1
-    done
-    sleep 3   # guard against firewall-init being started a second time
   fi
-
-  st=$(podman container inspect -f '{{.State.Status}}' "$FW" 2>/dev/null || echo missing)
-  if [ "$st" != "exited" ]; then
-    echo "firewall-init is still running (status: $st); try again in a few seconds." >&2
-    exit 1
-  fi
-  code=$(podman container inspect -f '{{.State.ExitCode}}' "$FW" 2>/dev/null || echo missing)
-  if [ "$code" != "0" ]; then
-    echo "Firewall did not complete successfully (exit: $code). Stopping the agent." >&2
-    podman stop "$AGENT" >/dev/null 2>&1 || true
-    podman logs "$FW" 2>&1 | tail -15 >&2 || true
-    exit 1
-  fi
+  verify_network
 
   # Skills: agent-home/ here on the host (this copy is trusted), and every
   # project in WORKTREES with a .claude/skills-manifest.txt inside the
