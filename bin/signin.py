@@ -9,8 +9,9 @@ container) does not open that page there; it leaves the address in
 
   1. reads that address and accepts only accounts.google.com pages whose
      answer goes back to localhost,
-  2. shows it and asks before opening it in your browser,
-  3. listens once, on the host's loopback, on the port the app waits on,
+  2. listens once, on the host's loopback, on the port the app waits on,
+  3. shows the address and asks whether to open it in your browser (or you
+     copy it yourself; it is already listening either way),
   4. forwards that one answer into the container, to the app.
 
 So you sign in (or already are signed in) in your own browser, and only the
@@ -21,10 +22,12 @@ app's token ends up in the container, never a Google session.
 Standard library only, Python 3.10+.
 """
 import http.server
+import select
 import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import webbrowser
 
@@ -58,6 +61,26 @@ def callback_target(url: str) -> urllib.parse.ParseResult:
     if target.scheme != "http" or target.hostname not in LOOPBACK or not target.port:
         raise SigninError(f"refusing: the answer would not go to a local port ({redirect or 'no redirect_uri'})")
     return target
+
+
+def wait_and_ask(url: str, done: threading.Event) -> bool:
+    """Ask whether to open the browser, without blocking: the answer from a
+    copied address ends the wait even if the question is never replied to."""
+    print("Open the address in your browser? [y/N] ", end="", flush=True)
+    asking = True
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    while not done.is_set() and time.monotonic() < deadline:
+        if asking and select.select([sys.stdin], [], [], 0.2)[0]:
+            asking = False
+            if sys.stdin.readline().strip().lower() == "y":
+                webbrowser.open(url)
+            else:
+                print("Copy the address above into your browser.")
+        else:
+            done.wait(0.2)
+    if asking:
+        print()
+    return done.is_set()
 
 
 def relay(agent: str, url: str, target: urllib.parse.ParseResult) -> None:
@@ -103,16 +126,23 @@ def relay(agent: str, url: str, target: urllib.parse.ParseResult) -> None:
         pass
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    # Listening before the browser opens, so a quick answer is not missed.
-    webbrowser.open(url)
-    print(f"Waiting up to {TIMEOUT_SECONDS // 60} minutes for Google's answer on localhost:{target.port}.\n"
-          f"Keep this running until the browser tab says \"Signed in\". If no browser opened,\n"
-          f"copy the address above into your browser now.")
-    finished = done.wait(TIMEOUT_SECONDS)
-    for server in servers:
-        server.shutdown()
+    # Listening before anything else, so the answer is caught however the
+    # address reaches the browser, and however quickly it comes back.
+    try:
+        print(f"The app asks to sign in with Google:\n\n  {url}\n\n"
+              f"Listening on localhost:{target.port} for Google's answer (up to "
+              f"{TIMEOUT_SECONDS // 60} minutes).\nKeep this running until the browser "
+              f"tab says \"Signed in\".\n")
+
+        finished = wait_and_ask(url, done)
+    except (KeyboardInterrupt, EOFError):
+        finished = False
+        print()
+    finally:
+        for server in servers:
+            server.shutdown()
     if not finished:
-        raise SigninError("timed out; start the sign-in in the app again")
+        raise SigninError("stopped or timed out before Google's answer arrived")
     if not outcome.get("ok"):
         raise SigninError("the app did not accept the answer; start the sign-in in the app again")
 
@@ -124,12 +154,7 @@ def main() -> int:
     agent = sys.argv[1]
     try:
         url = pending_url(agent)
-        target = callback_target(url)
-        print(f"The app asks to sign in with Google:\n\n  {url}\n")
-        if input("Open it in your browser? [y/N] ").strip().lower() != "y":
-            print("Not opened.")
-            return 1
-        relay(agent, url, target)
+        relay(agent, url, callback_target(url))
         in_container(agent, "rm", "-f", PENDING)
     except SigninError as e:
         print(f"error: {e}", file=sys.stderr)
