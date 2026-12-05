@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Finish a Google sign-in an app in the sandbox asked for, in your own
+browser on the host. Run by `bin/claude-box.sh --signin`.
+
+An app in the sandbox (Antigravity) opens a Google sign-in page and waits for
+Google's answer on a local port inside the container. sandbox-open (in the
+container) does not open that page there; it leaves the address in
+/tmp/sandbox-signin/url. This script:
+
+  1. reads that address and accepts only accounts.google.com pages whose
+     answer goes back to localhost,
+  2. shows it and asks before opening it in your browser,
+  3. listens once, on the host's loopback, on the port the app waits on,
+  4. forwards that one answer into the container, to the app.
+
+So you sign in (or already are signed in) in your own browser, and only the
+app's token ends up in the container, never a Google session.
+
+  signin.py <agent container>
+
+Standard library only, Python 3.10+.
+"""
+import http.server
+import subprocess
+import sys
+import threading
+import urllib.parse
+import webbrowser
+
+PENDING = "/tmp/sandbox-signin/url"
+SIGNIN_HOSTS = {"accounts.google.com"}
+LOOPBACK = {"localhost", "127.0.0.1"}
+TIMEOUT_SECONDS = 300
+
+
+class SigninError(Exception):
+    pass
+
+
+def in_container(agent: str, *cmd: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["podman", "exec", agent, *cmd], capture_output=True, text=True)
+
+
+def pending_url(agent: str) -> str:
+    result = in_container(agent, "cat", PENDING)
+    if result.returncode != 0:
+        raise SigninError("no sign-in is waiting. Start it in the app first, then run this again.")
+    return result.stdout.strip()
+
+
+def callback_target(url: str) -> urllib.parse.ParseResult:
+    page = urllib.parse.urlparse(url)
+    if page.scheme != "https" or page.hostname not in SIGNIN_HOSTS:
+        raise SigninError(f"refusing: not a Google sign-in page: {url}")
+    redirect = urllib.parse.parse_qs(page.query).get("redirect_uri", [""])[0]
+    target = urllib.parse.urlparse(redirect)
+    if target.scheme != "http" or target.hostname not in LOOPBACK or not target.port:
+        raise SigninError(f"refusing: the answer would not go to a local port ({redirect or 'no redirect_uri'})")
+    return target
+
+
+def relay(agent: str, url: str, target: urllib.parse.ParseResult) -> None:
+    done = threading.Event()
+    outcome = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if urllib.parse.urlparse(self.path).path != (target.path or "/"):
+                self.send_error(404)
+                return
+            inside = f"http://{target.hostname}:{target.port}{self.path}"
+            result = in_container(agent, "curl", "-s", "--noproxy", "*", "--max-time", "20",
+                                  "-o", "/dev/null", "-w", "%{http_code}", inside)
+            ok = result.returncode == 0 and result.stdout.startswith(("2", "3"))
+            body = ("Signed in. You can close this tab." if ok else
+                    f"Passing the answer to the app failed (curl exit {result.returncode}, "
+                    f"HTTP {result.stdout or '-'}).")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body.encode())
+            print(body)
+            outcome["ok"] = ok
+            done.set()
+
+        def log_message(self, *args):
+            pass
+
+    try:
+        server = http.server.HTTPServer(("127.0.0.1", target.port), Handler)
+    except OSError as e:
+        raise SigninError(f"cannot listen on 127.0.0.1:{target.port} on the host: {e}")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # Listening before the browser opens, so a quick answer is not missed.
+    webbrowser.open(url)
+    print(f"Waiting up to {TIMEOUT_SECONDS // 60} minutes for Google's answer on 127.0.0.1:{target.port}...")
+    finished = done.wait(TIMEOUT_SECONDS)
+    server.shutdown()
+    if not finished:
+        raise SigninError("timed out; start the sign-in in the app again")
+    if not outcome.get("ok"):
+        raise SigninError("the app did not accept the answer; start the sign-in in the app again")
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    agent = sys.argv[1]
+    try:
+        url = pending_url(agent)
+        target = callback_target(url)
+        print(f"The app asks to sign in with Google:\n\n  {url}\n")
+        if input("Open it in your browser? [y/N] ").strip().lower() != "y":
+            print("Not opened.")
+            return 1
+        relay(agent, url, target)
+        in_container(agent, "rm", "-f", PENDING)
+    except SigninError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
