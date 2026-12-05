@@ -21,6 +21,7 @@ MODULES=(
   rust
   desktop
   blender
+  agents/claude-desktop
   nodejs
   agents/claude
 )
@@ -32,7 +33,7 @@ MODULES=(
 TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile proxy/Dockerfile docker-compose.yml bin/rebuild.sh)
 # The .env values passed to the image builds. Other .env settings only apply
 # at `up`, so changing them needs a restart, not a rebuild.
-BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION RUST_TOOLCHAINS)
+BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION RUST_TOOLCHAINS CLAUDE_DESKTOP_VERSION)
 STATE_FILE=".last-build-state"
 
 env_value() {
@@ -61,6 +62,10 @@ PROJECT="$(env_value COMPOSE_PROJECT_NAME)"
 for key in CLAUDE_VERSION ACP_VERSION; do
   [ -n "$(env_value "$key")" ] || { echo "Set $key in .env" >&2; exit 1; }
 done
+if [[ " ${MODULES[*]} " == *" agents/claude-desktop "* ]] && [ -z "$(env_value CLAUDE_DESKTOP_VERSION)" ]; then
+  echo "Set CLAUDE_DESKTOP_VERSION in .env (bin/update-claude.py), or drop agents/claude-desktop from MODULES" >&2
+  exit 1
+fi
 
 build_modules() {
   [ "${MODULES[0]}" = "base" ] || { echo "MODULES must start with base" >&2; exit 1; }

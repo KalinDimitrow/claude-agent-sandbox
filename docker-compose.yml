@@ -96,6 +96,8 @@ services:
       # Downloaded crates survive restarts (build output stays in each
       # project, e.g. CARGO_TARGET_DIR=<project>/target/agent).
       - cargo-registry:/home/agent/.cargo/registry
+      # Claude Desktop's sign-in and settings (bin/claude-box.sh --desktop).
+      - claude-desktop-config:/home/agent/.config/Claude
       # Shared setup for every agent (agent-home/: AGENTS.md, skills), read-only.
       - ./agent-home:/opt/agent-home:ro
       # Claude's own files (agents/claude/), on top of the claude-config volume.
@@ -135,8 +137,9 @@ networks:
   egress: {}
 
 # Podman-managed storage (not a folder in your project). Holds Claude's login
-# and settings, and cargo's crate downloads, so they survive container
+# and settings (CLI and Desktop), and cargo's crate downloads, so they survive container
 # restarts. Deleted only by `podman-compose down -v` or `podman volume rm`.
 volumes:
   claude-config:
   cargo-registry:
+  claude-desktop-config:
