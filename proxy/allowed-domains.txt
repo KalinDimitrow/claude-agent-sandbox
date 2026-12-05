@@ -7,6 +7,16 @@ claude.ai
 platform.claude.com
 downloads.claude.ai
 
+# Claude Desktop: interface files, and the hCaptcha "verify your browser"
+# check on sign-in (its script loads the other hCaptcha hosts).
+assets-proxy.anthropic.com
+s-cdn.anthropic.com
+hcaptcha.com
+js.hcaptcha.com
+api.hcaptcha.com
+newassets.hcaptcha.com
+imgs.hcaptcha.com
+
 # npm
 registry.npmjs.org
 
