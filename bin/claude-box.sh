@@ -11,6 +11,8 @@
 #   claude-box.sh --antigravity      Antigravity 2.0 app, likewise
 #   claude-box.sh --antigravity-ide  Antigravity IDE, likewise
 #   claude-box.sh --agy [args]       Antigravity's agy CLI in your terminal
+#   claude-box.sh --signin           finish a Google sign-in an app asked for,
+#                                    in your own browser on the host
 set -euo pipefail
 # Scripts live in bin/; work from the sandbox root (compose file, .env, modules/).
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
@@ -103,7 +105,11 @@ case "${1:-}" in
   --desktop)         launch_app claude-desktop ;;
   --antigravity)     launch_app antigravity ;;
   --antigravity-ide) launch_app antigravity-ide ;;
-  --agy)             shift; exec podman exec -it "$AGENT" agy "$@" ;;
+  # Without a browser or display, agy offers its code sign-in: open the
+  # address it prints on the host, paste the code back.
+  --agy)             shift; exec podman exec -it "$AGENT" \
+                       env -u BROWSER -u WAYLAND_DISPLAY -u DISPLAY agy "$@" ;;
+  --signin)          exec bin/signin.py "$AGENT" ;;
 esac
 
 if [ "${1:-}" = "--acp-test" ]; then

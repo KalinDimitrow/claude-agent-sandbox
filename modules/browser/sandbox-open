@@ -1,0 +1,18 @@
+#!/bin/sh
+# Opens an address for the apps in the sandbox (xdg-open and $BROWSER point
+# here). Google sign-in pages are handed to the host instead of opened here:
+# bin/claude-box.sh --signin opens them in your own browser and passes the
+# answer back, so your Google account never signs in inside the container.
+# Everything else opens in the sandbox's Chrome.
+url="${1:-}"
+case "$url" in
+  https://accounts.google.com/*)
+    mkdir -p /tmp/sandbox-signin
+    printf '%s\n' "$url" > /tmp/sandbox-signin/url.tmp
+    mv /tmp/sandbox-signin/url.tmp /tmp/sandbox-signin/url
+    echo "Google sign-in requested. On the host, run: bin/claude-box.sh --signin" >&2
+    ;;
+  *)
+    exec sandbox-browser "$@"
+    ;;
+esac

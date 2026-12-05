@@ -1,7 +1,9 @@
-# Google Chrome as the sandbox's browser: opens sign-in pages for Antigravity
-# and Claude Desktop (xdg-open finds it), and serves Antigravity's browser
-# agent. Ubuntu 24.04 ships Chromium and Firefox only as snaps, which do not
-# run in containers, so Chrome comes from Google's apt repository.
+# Google Chrome for Antigravity's browser agent and for web pages the apps
+# open, plus sandbox-open, which decides where an address goes: Google
+# sign-in pages are not opened here at all but handed to the host
+# (bin/claude-box.sh --signin), so no Google session lives in the container.
+# Ubuntu 24.04 ships Chromium and Firefox only as snaps, which do not run in
+# containers, so Chrome comes from Google's apt repository.
 #
 # Google's repository keeps only the newest Chrome, so it cannot be pinned:
 # a rebuild of this module installs whatever is current.
@@ -36,33 +38,42 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends google-chrome-stable \
     && rm -rf /var/lib/apt/lists/*
 
-# Proxy as managed policy, so it holds however Chrome is started (by the
-# wrapper below, or directly by Antigravity's browser agent). The address is
-# the proxy's fixed one from docker-compose.yml.
+# Managed policies, so they hold however Chrome is started (by the wrapper
+# below, or directly by Antigravity's browser agent): the proxy (its fixed
+# address from docker-compose.yml), and nothing that would store an account
+# in the container: no sign-in to Chrome itself, no sync, no saved passwords.
 RUN mkdir -p /etc/opt/chrome/policies/managed \
     && printf '%s\n' '{' \
       '  "ProxyMode": "fixed_servers",' \
       '  "ProxyServer": "http://10.213.47.2:3128",' \
-      '  "ProxyBypassList": "localhost;127.0.0.1"' \
-      '}' > /etc/opt/chrome/policies/managed/sandbox-proxy.json
+      '  "ProxyBypassList": "localhost;127.0.0.1",' \
+      '  "BrowserSignin": 0,' \
+      '  "SyncDisabled": true,' \
+      '  "PasswordManagerEnabled": false' \
+      '}' > /etc/opt/chrome/policies/managed/sandbox.json
 
-# The browser xdg-open uses: Wayland only (X11 is not shared), and no
+# sandbox-browser: Chrome with Wayland only (X11 is not shared), no
 # Chromium sandbox (it needs privileges the container denies; the container
-# is the sandbox).
+# is the sandbox) and a throwaway profile in /tmp, gone with the container.
+# sandbox-open: what xdg-open (and so the apps) use for addresses. Google
+# sign-in pages go to /tmp/sandbox-signin/url for the host to open in your
+# own browser; everything else opens in sandbox-browser.
+COPY modules/browser/sandbox-open /usr/local/bin/sandbox-open
 RUN printf '%s\n' '#!/bin/sh' \
-      'exec google-chrome-stable --ozone-platform=wayland --no-sandbox --no-first-run "$@"' \
+      'exec google-chrome-stable --ozone-platform=wayland --no-sandbox --no-first-run \' \
+      '  --user-data-dir=/tmp/sandbox-browser-profile "$@"' \
       > /usr/local/bin/sandbox-browser \
-    && chmod +x /usr/local/bin/sandbox-browser \
+    && chmod +x /usr/local/bin/sandbox-browser /usr/local/bin/sandbox-open \
     && printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Sandbox browser' \
-      'Exec=sandbox-browser %u' 'NoDisplay=true' \
+      'Exec=sandbox-open %u' 'NoDisplay=true' \
       'MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;' \
-      > /usr/share/applications/sandbox-browser.desktop \
+      > /usr/share/applications/sandbox-open.desktop \
     && printf '%s\n' '[Default Applications]' \
-      'text/html=sandbox-browser.desktop' \
-      'x-scheme-handler/http=sandbox-browser.desktop' \
-      'x-scheme-handler/https=sandbox-browser.desktop' \
+      'text/html=sandbox-open.desktop' \
+      'x-scheme-handler/http=sandbox-open.desktop' \
+      'x-scheme-handler/https=sandbox-open.desktop' \
       > /etc/xdg/mimeapps.list
-ENV BROWSER=sandbox-browser
+ENV BROWSER=sandbox-open
 
 ARG AGENT_USER=agent
 RUN mkdir -p "/home/${AGENT_USER}/.config" \
