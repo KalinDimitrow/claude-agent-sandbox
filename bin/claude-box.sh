@@ -7,8 +7,10 @@
 #   claude-box.sh --acp    ACP adapter on stdin/stdout, for JetBrains IDEs
 #                          (register it in ~/.jetbrains/acp.json)
 #   claude-box.sh --acp-test   hand-made ACP handshake, to debug connection errors
-#   claude-box.sh --desktop    Claude Desktop in a window on your Wayland session
-#                              (log: /tmp/claude-desktop.log in the container)
+#   claude-box.sh --desktop          Claude Desktop in a window on your Wayland session
+#   claude-box.sh --antigravity      Antigravity 2.0 app, likewise
+#   claude-box.sh --antigravity-ide  Antigravity IDE, likewise
+#   claude-box.sh --agy [args]       Antigravity's agy CLI in your terminal
 set -euo pipefail
 # Scripts live in bin/; work from the sandbox root (compose file, .env, modules/).
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
@@ -77,23 +79,32 @@ fi
 # and setup must not read stdin (the IDE may already be sending messages).
 ensure_up >&2 </dev/null
 
-if [ "${1:-}" = "--desktop" ]; then
-  # Electron flags: Wayland only (X11 is not shared); no Chromium sandbox (it
-  # needs setuid or new privileges, which the container denies, and the
-  # container is the sandbox); sign-in kept in the claude-desktop-config
-  # volume instead of a desktop keyring; the proxy set explicitly, as
-  # Chromium does not always read HTTPS_PROXY.
-  podman exec -d "$AGENT" sh -c 'exec claude-desktop \
+# Desktop apps run detached in the sandbox, with their windows on the host's
+# Wayland session. Electron flags: Wayland only (X11 is not shared); no
+# Chromium sandbox (it needs setuid or new privileges, which the container
+# denies, and the container is the sandbox); secrets kept in the app's volume
+# instead of a desktop keyring; the proxy set explicitly, as Chromium does not
+# always read HTTPS_PROXY. The log goes to /tmp/<app>.log in the container.
+launch_app() {
+  local app="$1" log="/tmp/$1.log"
+  podman exec -d "$AGENT" sh -c "exec $app \
       --ozone-platform=wayland \
       --no-sandbox \
       --password-store=basic \
-      --proxy-server="$HTTPS_PROXY" \
-      >/tmp/claude-desktop.log 2>&1'
-  echo "Claude Desktop is starting. If no window appears:" >&2
-  echo "  podman exec $AGENT tail -30 /tmp/claude-desktop.log" >&2
+      --proxy-server=\"\$HTTPS_PROXY\" \
+      >$log 2>&1"
+  echo "$app is starting. If no window appears:" >&2
+  echo "  podman exec $AGENT tail -30 $log" >&2
   echo "  podman logs $PROXY | grep TCP_DENIED     # hosts the proxy blocked" >&2
   exit 0
-fi
+}
+
+case "${1:-}" in
+  --desktop)         launch_app claude-desktop ;;
+  --antigravity)     launch_app antigravity ;;
+  --antigravity-ide) launch_app antigravity-ide ;;
+  --agy)             shift; exec podman exec -it "$AGENT" agy "$@" ;;
+esac
 
 if [ "${1:-}" = "--acp-test" ]; then
   # Debug aid: do the ACP handshake by hand and show what the adapter says.

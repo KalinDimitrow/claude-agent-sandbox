@@ -20,8 +20,10 @@ MODULES=(
   tools
   rust
   desktop
+  browser
   blender
   agents/claude-desktop
+  agents/antigravity
   nodejs
   agents/claude
 )
@@ -31,6 +33,8 @@ MODULES=(
 # read-only at runtime (see docker-compose.yml), so edits to them take effect
 # on the next `up` without needing a rebuild.
 TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile proxy/Dockerfile docker-compose.yml bin/rebuild.sh)
+# Tarballs fetched into downloads/ (see below) count too: a newer one rebuilds.
+DOWNLOAD_GLOB="downloads/*.tar.gz"
 # The .env values passed to the image builds. Other .env settings only apply
 # at `up`, so changing them needs a restart, not a rebuild.
 BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION RUST_TOOLCHAINS CLAUDE_DESKTOP_VERSION)
@@ -47,7 +51,9 @@ state() {
   # git hash-object reads each file's current on-disk content, so uncommitted
   # edits count too, not just committed ones.
   {
-    for f in "${TRACKED_FILES[@]}"; do
+    local downloads
+    shopt -s nullglob; downloads=($DOWNLOAD_GLOB); shopt -u nullglob
+    for f in "${TRACKED_FILES[@]}" ${downloads[@]+"${downloads[@]}"}; do
       git hash-object "$f"
     done
     for key in "${BUILD_ENV_KEYS[@]}"; do
@@ -66,6 +72,10 @@ if [[ " ${MODULES[*]} " == *" agents/claude-desktop "* ]] && [ -z "$(env_value C
   echo "Set CLAUDE_DESKTOP_VERSION in .env (bin/update-claude.py), or drop agents/claude-desktop from MODULES" >&2
   exit 1
 fi
+
+# Third-party tarballs that are not committed (downloads/ is ignored): fetch
+# whatever is missing before building. To update one, delete it first.
+bin/fetch-antigravity.py || { echo "Fetching the Antigravity tarballs failed; see above." >&2; exit 1; }
 
 build_modules() {
   [ "${MODULES[0]}" = "base" ] || { echo "MODULES must start with base" >&2; exit 1; }
