@@ -1,4 +1,6 @@
-# Hosts the agent may reach, one per line, exact names (no wildcards).
+# Hosts the agent may reach, one per line. An exact name allows only that
+# host; a leading dot (.example.com) allows example.com and every name under
+# it. Use the dot only where a service picks names at random.
 # Read by squid at start: edit, then bin/stop.sh && bin/claude-box.sh.
 
 # Claude: API, login, installer downloads
@@ -8,14 +10,11 @@ platform.claude.com
 downloads.claude.ai
 
 # Claude Desktop: interface files, and the hCaptcha "verify your browser"
-# check on sign-in (its script loads the other hCaptcha hosts).
+# check on sign-in. hCaptcha uses random names (<id>.w.hcaptcha.com) and
+# numbered image hosts (imgs3...), so the whole domain is allowed.
 assets-proxy.anthropic.com
 s-cdn.anthropic.com
-hcaptcha.com
-js.hcaptcha.com
-api.hcaptcha.com
-newassets.hcaptcha.com
-imgs.hcaptcha.com
+.hcaptcha.com
 
 # npm
 registry.npmjs.org
