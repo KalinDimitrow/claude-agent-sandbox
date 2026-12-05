@@ -29,7 +29,7 @@ ENV PATH="/home/${AGENT_USER}/.cargo/bin:${PATH}"
 RUN cargo install eza --locked
 
 # rustup fetches a rust-toolchain.toml pin from static.rust-lang.org, which the
-# runtime firewall blocks; installing it at build time avoids that.
+# runtime proxy blocks; installing it at build time avoids that.
 # RUST_TOOLCHAINS (from .env): space-separated, components after "+", e.g.
 # "nightly-2026-07-15+rustc-codegen-cranelift-preview". bin/bootstrap.py warns
 # when a project's rust-toolchain.toml asks for something not listed here.

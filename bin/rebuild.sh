@@ -25,10 +25,11 @@ MODULES=(
   agents/claude
 )
 
-# Files baked into the images at build time. init-firewall.sh is deliberately
-# excluded: it's bind-mounted read-only at runtime (see docker-compose.yml),
-# so edits to it take effect on the next `up` without needing a rebuild.
-TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile firewall/Dockerfile docker-compose.yml bin/rebuild.sh)
+# Files baked into the images at build time. proxy/squid.conf and
+# proxy/allowed-domains.txt are deliberately excluded: they're bind-mounted
+# read-only at runtime (see docker-compose.yml), so edits to them take effect
+# on the next `up` without needing a rebuild.
+TRACKED_FILES=(modules/*.Dockerfile modules/*/*.Dockerfile proxy/Dockerfile docker-compose.yml bin/rebuild.sh)
 # The .env values passed to the image builds. Other .env settings only apply
 # at `up`, so changing them needs a restart, not a rebuild.
 BUILD_ENV_KEYS=(HOST_UID AGENT_USER CLAUDE_VERSION ACP_VERSION RUST_TOOLCHAINS)

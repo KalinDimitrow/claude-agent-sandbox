@@ -57,7 +57,7 @@ def load_settings() -> tuple[Path, Path, str]:
         paths[key] = path.resolve()
     if not problems and ROOT.is_relative_to(paths["WORKTREES"]):
         problems.append(f"this sandbox copy ({ROOT}) is inside WORKTREES: the agent could edit "
-                        f"its own firewall and rules. Run it from a copy outside WORKTREES.")
+                        f"its own proxy allowlist and rules. Run it from a copy outside WORKTREES.")
 
     branch = env.get("AGENT_BRANCH", "")
     if not branch.startswith(f"{BRANCH_PREFIX}/"):

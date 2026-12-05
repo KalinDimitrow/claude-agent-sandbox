@@ -3,50 +3,44 @@
 #   edit PROJECT_DIR, WORKTREES and HOST_UID in .env
 #   bin/rebuild.sh           # build the module images and the agent image
 # Run:
-#   bin/claude-box.sh        # start the sandbox (firewall first), then Claude
+#   bin/claude-box.sh        # start the sandbox, check the proxy, then Claude
 #   bin/stop.sh              # stop it; the claude-config volume is kept
 #
 # Run these scripts from the host's copy of this folder, not from a copy
 # inside WORKTREES that the agent can edit.
 
 services:
-  # Owns the shared network namespace. Needs no privileges at all.
-  netns-holder:
-    container_name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}_netns-holder_container
-    image: alpine
-    init: true
-    command: sleep infinity
+  # The agent's only way out. On both networks; allows only the hosts in
+  # proxy/allowed-domains.txt (squid.conf explains the checks) and logs
+  # every request: `podman logs <name>_proxy_container`.
+  proxy:
+    container_name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}_proxy_container
+    image: localhost/sandbox-proxy
+    build:
+      context: proxy
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-
-  # Runs once as the only container with NET_ADMIN; installs the firewall
-  # into the shared namespace, then exits.
-  firewall-init:
-    container_name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}_firewall-init_container
-    build:
-      context: firewall
-    network_mode: "service:netns-holder"
-    cap_drop: [ALL]
-    # NET_ADMIN edits the rules; NET_RAW lets iptables talk to ipset.
-    # Capabilities are per container: the agent below gets neither.
-    cap_add: [NET_ADMIN, NET_RAW]
     volumes:
-      - ./firewall/init-firewall.sh:/init-firewall.sh:ro
-    entrypoint: ["bash", "/init-firewall.sh"]
-    restart: "no"
-    depends_on:
-      netns-holder:
-        condition: service_started
+      - ./proxy/squid.conf:/etc/squid/squid.conf:ro
+      - ./proxy/allowed-domains.txt:/etc/squid/allowed-domains.txt:ro
+    networks:
+      agent-only:
+        ipv4_address: 10.213.47.2
+      egress: {}
 
-  # The agent. Same network namespace, but no NET_ADMIN, so it cannot change
-  # the rules. Runs as a non-root user with all capabilities dropped.
+  # The agent. Only on the internal network: no route out, no DNS, so every
+  # connection goes through the proxy. Runs as a non-root user with all
+  # capabilities dropped.
   claude:
     container_name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}_claude_container
     image: localhost/sandbox-agent
     build:
       context: modules/agents
       dockerfile: agents.Dockerfile
-    network_mode: "service:netns-holder"
+    networks: [agent-only]
+    # No usable DNS server: the agent never resolves names itself; the proxy
+    # does, and it is addressed by IP.
+    dns: [127.0.0.1]
     working_dir: ${WORKTREES}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -67,7 +61,14 @@ services:
       # claude-config volume. Without this, ~/.claude.json lives outside it
       # and is lost on every `down`. Use an absolute path (not "~").
       CLAUDE_CONFIG_DIR: /home/agent/.claude
-      # Don't attempt connections to hosts the firewall blocks anyway
+      # All traffic goes through the proxy. Both spellings: tools differ.
+      HTTPS_PROXY: http://10.213.47.2:3128
+      HTTP_PROXY: http://10.213.47.2:3128
+      https_proxy: http://10.213.47.2:3128
+      http_proxy: http://10.213.47.2:3128
+      NO_PROXY: localhost,127.0.0.1
+      no_proxy: localhost,127.0.0.1
+      # Don't attempt connections to hosts the proxy blocks anyway
       # (telemetry/error-reporting hosts, claude.ai MCP connector proxy).
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
       ENABLE_CLAUDEAI_MCP_SERVERS: "false"
@@ -118,10 +119,20 @@ services:
     # Chromium/Electron crashes with podman's default 64 MB /dev/shm.
     shm_size: 1g
     depends_on:
-      firewall-init:
-        condition: service_completed_successfully
+      proxy:
+        condition: service_started
     stdin_open: true
     tty: true
+
+networks:
+  # No route to the outside; only the agent and the proxy are on it.
+  # squid.conf (agent_net) and the addresses above use this subnet.
+  agent-only:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.213.47.0/24
+  egress: {}
 
 # Podman-managed storage (not a folder in your project). Holds Claude's login
 # and settings, and cargo's crate downloads, so they survive container
